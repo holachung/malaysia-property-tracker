@@ -52,6 +52,9 @@ button{min-height:40px;white-space:normal}
  header{padding-top:22px;padding-bottom:22px}
 }
 @media (max-width:600px){
+  .tracker-tabs{display:grid;grid-template-columns:1fr;gap:7px}
+  .tracker-tabs button{width:100%}
+
  body{font-size:13px}
  header{padding:18px 16px}
  header h1{font-size:21px;line-height:1.25}
@@ -130,9 +133,16 @@ details{padding:8px 0}summary{cursor:pointer;color:var(--accent);font-weight:700
 
 
   <nav class="toolbar tracker-tabs" aria-label="Tracker sections">
-    <button id="tabTracker" onclick="switchTab('tracker')">Property Tracker</button>
+    <button id="tabTracker" onclick="switchTab('tracker')">Dashboard</button>
+    <button id="tabList" class="secondary" onclick="switchTab('list')">Property List & Edit</button>
     <button id="tabInbox" class="secondary" onclick="switchTab('inbox')">Found Properties / Website Inbox</button>
   </nav>
+  <section class="panel hidden" id="propertyListPanel">
+    <h2>Property List & Information Editor</h2>
+    <p class="muted">View all properties promoted into your main tracker. Select Edit to update listing details, price, areas, tenure, rooms, agent information and notes. Changes are saved in this browser.</p>
+    <div class="table-wrap"><table><thead><tr><th>Property</th><th>Asking price</th><th>Land / built-up</th><th>Tenure</th><th>Bedrooms / baths</th><th>Actions</th></tr></thead><tbody id="mainPropertyListRows"></tbody></table></div>
+    <div class="note">Editing a property here updates the main comparison tracker and recalculates its mortgage and cash estimates. Your existing remarks, scores and checklist are preserved.</div>
+  </section>
   <section class="panel hidden" id="websiteInboxPanel">
     <h2>Found Properties — Website Inbox</h2>
     <p class="muted">Save properties you discover on PropertyGuru, iProperty, EdgeProp, Mudah or other websites. Add the listing URL and any details you have. You can promote a saved lead into the main comparison tracker when ready.</p>
@@ -330,7 +340,13 @@ function selectProperty(id){let old=properties.find(x=>x.id===selected);if(old)o
 function setCheck(i,b){let p=properties.find(x=>x.id===selected);p.checks=p.checks||[];p.checks[i]=b;persist()}
 function showForm(){editing=null;document.getElementById("formTitle").textContent="Add property";["fName","fAddress","fPrice","fLand","fBuilt","fBeds","fBaths","fParking","fMaintenance","fCondition","fUrl","fNotes"].forEach(i=>document.getElementById(i).value="");document.getElementById("fTenure").value="Not Provided";document.getElementById("propertyFormPanel").classList.remove("hidden")}
 function hideForm(){document.getElementById("propertyFormPanel").classList.add("hidden")}
-function saveProperty(){let p={id:editing||Math.max(0,...properties.map(x=>x.id))+1,name:val("fName")||"Unnamed property",address:val("fAddress")||"Not Provided",price:Number(val("fPrice"))||0,land:Number(val("fLand"))||0,built:val("fBuilt")||"Not Provided",tenure:val("fTenure"),beds:val("fBeds")||"Not Provided",baths:val("fBaths")||"Not Provided",parking:val("fParking")||"Not Provided",maintenance:Number(val("fMaintenance"))||0,condition:val("fCondition")||"Not Provided",url:val("fUrl"),notes:val("fNotes"),remarks:"",status:"Under review",scores:[null,null,null,null,null,null]};if(!p.price){alert("Enter an asking price.");return}if(editing){properties=properties.map(x=>x.id===editing?p:x)}else properties.push(p);selected=p.id;persist();hideForm();render()}
+function saveProperty(){
+ const old=editing?properties.find(x=>x.id===editing):null;
+ let p={...(old||{}),id:editing||Math.max(0,...properties.map(x=>x.id))+1,name:val("fName")||"Unnamed property",address:val("fAddress")||"Not Provided",price:Number(val("fPrice"))||0,land:Number(val("fLand"))||0,built:val("fBuilt")||"Not Provided",tenure:val("fTenure"),beds:val("fBeds")||"Not Provided",baths:val("fBaths")||"Not Provided",parking:val("fParking")||"Not Provided",maintenance:Number(val("fMaintenance"))||0,condition:val("fCondition")||"Not Provided",url:val("fUrl"),notes:val("fNotes"),status:old?.status||"Under review",scores:old?.scores||[null,null,null,null,null,null]};
+ if(!p.price){alert("Enter an asking price.");return}
+ if(editing){properties=properties.map(x=>x.id===editing?p:x)}else properties.push(p);
+ selected=p.id;persist();hideForm();render();renderPropertyList();
+}
 function esc(s){return String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
 function exportCSV(){let cols=["id","name","address","price","land","built","tenure","beds","baths","parking","maintenance","condition","status","notes"];let lines=[cols.join(","),...properties.map(p=>cols.map(k=>'"'+String(p[k]??"").replace(/"/g,'""')+'"').join(","))];let blob=new Blob([lines.join("\n")],{type:"text/csv"}),a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download="malaysia-property-tracker.csv";a.click();URL.revokeObjectURL(a.href)}
 function resetDemo(){if(confirm("Restore the initial SS25/39 property and remove other locally saved entries?")){properties=initial;selected=1;persist();render()}}
@@ -382,24 +398,61 @@ const section17Lead={
 };
 if(!inboxLeads.some(x=>String(x.id)==="500172780")){inboxLeads.unshift(section17Lead);localStorage.setItem("propertyWebsiteInbox",JSON.stringify(inboxLeads));}
 function switchTab(which){
- const inbox=which==="inbox";
- document.querySelectorAll("main > section").forEach(sec=>{if(sec.id!=="websiteInboxPanel")sec.classList.toggle("hidden",inbox);});
- document.querySelector(".toolbar:not(.tracker-tabs)").classList.toggle("hidden",inbox);
+ const inbox=which==="inbox", list=which==="list", dashboard=which==="tracker";
+ document.querySelectorAll("main > section").forEach(sec=>{
+   if(["websiteInboxPanel","propertyListPanel"].includes(sec.id))return;
+   sec.classList.toggle("hidden",!dashboard);
+ });
+ document.querySelector(".toolbar:not(.tracker-tabs)").classList.toggle("hidden",!dashboard);
  document.getElementById("websiteInboxPanel").classList.toggle("hidden",!inbox);
- document.getElementById("tabTracker").className=inbox?"secondary":"";
+ document.getElementById("propertyListPanel").classList.toggle("hidden",!list);
+ document.getElementById("tabTracker").className=dashboard?"":"secondary";
+ document.getElementById("tabList").className=list?"":"secondary";
  document.getElementById("tabInbox").className=inbox?"":"secondary";
  if(inbox)renderInbox();
+ if(list)renderPropertyList();
+}
+function renderPropertyList(){
+ const body=document.getElementById("mainPropertyListRows");if(!body)return;
+ body.innerHTML=properties.length?properties.map(p=>`<tr><td><strong>${esc(p.name)}</strong><small>${esc(p.address)}</small></td><td>${money(p.price)}</td><td>${p.land?Number(p.land).toLocaleString()+" sqft":"Not Provided"} / ${esc(p.built||"Not Provided")}</td><td>${esc(p.tenure||"Not Provided")}</td><td>${esc(p.beds||"Not Provided")} / ${esc(p.baths||"Not Provided")}</td><td><div class="actions"><button onclick="editProperty(${p.id})">Edit</button><button class="secondary" onclick="viewProperty(${p.id})">View</button></div></td></tr>`).join(""):'<tr><td colspan="6">No properties in the main tracker yet.</td></tr>';
+}
+function viewProperty(id){selected=id;render();switchTab("tracker");}
+function editProperty(id){
+ const p=properties.find(x=>x.id===id);if(!p)return;
+ editing=id;
+ document.getElementById("formTitle").textContent="Edit property information";
+ const fields={fName:p.name,fAddress:p.address,fPrice:p.price,fLand:p.land,fBuilt:p.built,fBeds:p.beds,fBaths:p.baths,fParking:p.parking,fMaintenance:p.maintenance||"",fCondition:p.condition,fUrl:p.url,fNotes:p.notes};
+ Object.entries(fields).forEach(([k,v])=>document.getElementById(k).value=v??"");
+ document.getElementById("fTenure").value=p.tenure||"Not Provided";
+ document.getElementById("propertyFormPanel").classList.remove("hidden");
+ switchTab("tracker");
+ document.getElementById("propertyFormPanel").scrollIntoView({behavior:"smooth",block:"start"});
 }
 function saveInboxLead(){
  const lead={id:Date.now(),name:val("inName")||"Property listing",source:val("inSource"),url:val("inUrl"),price:Number(val("inPrice"))||0,address:val("inAddress")||"Not Provided",land:Number(val("inLand"))||0,built:val("inBuilt")||"Not Provided",tenure:val("inTenure"),agent:val("inAgent")||"Not Provided",notes:val("inNotes")||""};
  if(!lead.url){alert("Enter the property listing URL.");return}
  if(!/^https?:\/\//i.test(lead.url)){alert("Enter a full website URL starting with http:// or https://");return}
- inboxLeads.unshift(lead);localStorage.setItem("propertyWebsiteInbox",JSON.stringify(inboxLeads));clearInboxForm();renderInbox();
+ if(editingInboxId!==null){inboxLeads=inboxLeads.map(x=>x.id===editingInboxId?{...x,...lead,id:editingInboxId,assessment:x.assessment}:x);editingInboxId=null;}else inboxLeads.unshift(lead);localStorage.setItem("propertyWebsiteInbox",JSON.stringify(inboxLeads));clearInboxForm();renderInbox();
 }
 function clearInboxForm(){["inName","inUrl","inPrice","inAddress","inLand","inBuilt","inAgent","inNotes"].forEach(id=>document.getElementById(id).value="");document.getElementById("inSource").value="PropertyGuru";document.getElementById("inTenure").value="Not Provided"}
 function renderInbox(){
  const body=document.getElementById("inboxRows");if(!body)return;
- body.innerHTML=inboxLeads.length?inboxLeads.map(l=>`<tr><td><strong>${esc(l.name)}</strong><small>${esc(l.agent)}</small></td><td>${esc(l.source)}</td><td>${l.price?money(l.price):"Not Provided"}<small>${l.price?`90%: ${money(payment(l.price*.9,3.85,35))}/mo · 80%: ${money(payment(l.price*.8,3.85,35))}/mo`:"Mortgage not available"}</small></td><td>${esc(l.address)}</td><td><a href="${esc(l.url)}" target="_blank" rel="noopener">Open listing ↗</a></td><td><div class="actions"><button onclick="promoteLead(${l.id})">Add to tracker</button><button class="danger" onclick="deleteLead(${l.id})">Delete</button></div></td></tr>${l.assessment?`<tr><td colspan="6"><details><summary>View assessment & due-diligence notes</summary><p>${esc(l.assessment)}</p><p><strong>Listing notes:</strong> ${esc(l.notes)}</p></details></td></tr>`:""}`).join(""):'<tr><td colspan="6">No saved website listings yet.</td></tr>';
+ body.innerHTML=inboxLeads.length?inboxLeads.map(l=>`<tr><td><strong>${esc(l.name)}</strong><small>${esc(l.agent)}</small></td><td>${esc(l.source)}</td><td>${l.price?money(l.price):"Not Provided"}<small>${l.price?`90%: ${money(payment(l.price*.9,3.85,35))}/mo · 80%: ${money(payment(l.price*.8,3.85,35))}/mo`:"Mortgage not available"}</small></td><td>${esc(l.address)}</td><td><a href="${esc(l.url)}" target="_blank" rel="noopener">Open listing ↗</a></td><td><div class="actions"><button onclick="editInboxLead(${l.id})">Edit</button><button onclick="promoteLead(${l.id})">Add to tracker</button><button class="danger" onclick="deleteLead(${l.id})">Delete</button></div></td></tr>${l.assessment?`<tr><td colspan="6"><details><summary>View assessment & due-diligence notes</summary><p>${esc(l.assessment)}</p><p><strong>Listing notes:</strong> ${esc(l.notes)}</p></details></td></tr>`:""}`).join(""):'<tr><td colspan="6">No saved website listings yet.</td></tr>';
+}
+let editingInboxId=null;
+function editInboxLead(id){
+ const l=inboxLeads.find(x=>x.id===id);if(!l)return;editingInboxId=id;
+ document.getElementById("inName").value=l.name||"";
+ document.getElementById("inSource").value=l.source||"Other";
+ document.getElementById("inUrl").value=l.url||"";
+ document.getElementById("inPrice").value=l.price||"";
+ document.getElementById("inAddress").value=l.address||"";
+ document.getElementById("inLand").value=l.land||"";
+ document.getElementById("inBuilt").value=l.built||"";
+ document.getElementById("inTenure").value=l.tenure||"Not Provided";
+ document.getElementById("inAgent").value=l.agent||"";
+ document.getElementById("inNotes").value=l.notes||"";
+ document.getElementById("inNotes").scrollIntoView({behavior:"smooth",block:"center"});
 }
 function promoteLead(id){
  const l=inboxLeads.find(x=>x.id===id);if(!l)return;
@@ -410,7 +463,7 @@ function promoteLead(id){
 function deleteLead(id){if(!confirm("Delete this saved website listing?"))return;inboxLeads=inboxLeads.filter(x=>x.id!==id);localStorage.setItem("propertyWebsiteInbox",JSON.stringify(inboxLeads));renderInbox()}
 
 const savedAff=JSON.parse(localStorage.getItem("propertyAffordabilityInputs")||"null");if(savedAff)Object.entries(savedAff).forEach(([k,v])=>{if(document.getElementById(k))document.getElementById(k).value=v});
-render();calculateAffordability();renderInbox();
+render();calculateAffordability();renderInbox();renderPropertyList();
 </script>
 </body>
 </html>
