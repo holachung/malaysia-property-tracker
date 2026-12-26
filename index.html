@@ -304,6 +304,36 @@ let selected=properties[0]?.id||null, editing=null;
 const money=n=>"RM"+Math.round(n||0).toLocaleString("en-MY");
 const val=id=>document.getElementById(id).value;
 function persist(){localStorage.setItem("myPropertyTracker",JSON.stringify(properties))}
+
+// Automatically add the newly supplied WE Estate listing to the main comparison tracker
+// once per browser, while preserving any properties already saved by the user.
+const weEstateListing = {
+ id: Math.max(0, ...properties.map(x => Number(x.id) || 0)) + 1,
+ name: "2-Storey Terrace — USJ 11",
+ address: "USJ 11, Subang Jaya, Selangor",
+ price: 828000,
+ land: 1650,
+ built: "2,200 sqft shown in mortgage-calculator area — verify with agent",
+ tenure: "Freehold",
+ beds: "4",
+ baths: "3",
+ parking: "3 cars",
+ maintenance: 0,
+ condition: "Fully furnished",
+ url: "https://we-estate.my/agents/e8295770-d8c6-48d7-96aa-e3674672cbd9/9e483ba9-8b60-455e-b639-0f8a496c8791?ref=wa",
+ agent: "Jason Ooi (REN 36150)",
+ listed: "Listed 3 months ago (page display)",
+ security: "Gated & guarded",
+ features: "Front extension; plaster ceiling; intermediate unit; individual title; non-Bumi lot",
+ status: "New — review for own stay",
+ remarks: "WE Estate listing. Land area stated as 1,650 sqft (22 × 75 ft). Built-up area is not clearly confirmed: 2,200 sqft appears in the mortgage-calculator area; verify actual approved built-up area, extensions and measurements with agent. Confirm condition, renovation quality, age, maintenance, asking-price negotiability, vacant possession and title/land details during due diligence.",
+ scores: [null, null, null, null, null, null]
+};
+if (!properties.some(x => x.url && x.url.includes("9e483ba9-8b60-455e-b639-0f8a496c8791"))) {
+ properties.push(weEstateListing);
+ localStorage.setItem("myPropertyTracker", JSON.stringify(properties));
+}
+
 function payment(principal,rate,years){let r=rate/100/12,n=years*12;return r===0?principal/n:principal*r/(1-Math.pow(1+r,-n))}
 function stampMOT(p){let x=p;return Math.min(x,100000)*.01+Math.max(0,Math.min(x-100000,400000))*.02+Math.max(0,Math.min(x-500000,1500000))*.03+Math.max(0,x-2000000)*.04}
 function legalFee(p){return Math.min(p,500000)*.0125+Math.max(0,p-500000)*.01}
